@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}会話一覧 — LLM Archive{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ── 検索バー拡張 ─────────────────────────── */
+.search-panel {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.search-row1 { display: flex; gap: 10px; align-items: center; }
+.search-wrap { flex: 1; max-width: 480px; position: relative; }
+.search-wrap svg {
+  position: absolute; left: 10px; top: 50%;
+  transform: translateY(-50%); color: var(--dim); pointer-events: none;
+}
+.search-input {
+  width: 100%; padding: 8px 12px 8px 34px;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text); font-size: 13px;
+  font-family: var(--sans); outline: none; transition: border-color .2s;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-input::placeholder { color: var(--muted); }
+
+/* フィルタチップ */
+.filter-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.filter-label { font-size: 11px; color: var(--dim); font-family: var(--mono); white-space: nowrap; }
+.chip {
+  padding: 3px 10px; border-radius: 20px;
+  font-size: 11px; font-family: var(--mono);
+  cursor: pointer; border: 1px solid var(--border);
+  background: transparent; color: var(--dim);
+  transition: all .15s; white-space: nowrap;
+}
+.chip:hover { border-color: var(--muted); color: var(--text); }
+.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip-claude.active   { background: var(--claude);  border-color: var(--claude); }
+.chip-chatgpt.active  { background: var(--chatgpt); border-color: var(--chatgpt); }
+.chip-gemini.active   { background: var(--gemini);  border-color: var(--gemini); }
+
+.result-info {
+  font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap;
+}
+
+/* ── 会話カード ──────────────────────────── */
+.conv-grid { display: flex; flex-direction: column; gap: 5px; }
+.conv-card {
+  display: flex; align-items: center; gap: 14px;
+  padding: 11px 16px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; text-decoration: none; color: inherit;
+  transition: all .15s; cursor: pointer;
+}
+.conv-card:hover {
+  border-color: var(--muted); background: #1c1f28;
+  transform: translateX(2px);
+}
+.conv-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.conv-title {
+  flex: 1; font-size: 13px; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.conv-meta {
+  display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+}
+.cat-tag {
+  padding: 1px 7px; border-radius: 4px;
+  font-size: 10px; font-family: var(--mono);
+  background: rgba(255,255,255,.05); color: var(--muted); white-space: nowrap;
+}
+
+.empty {
+  text-align: center; padding: 60px 0;
+  color: var(--dim); font-family: var(--mono);
+}
+.empty h2 { font-size: 15px; margin-bottom: 8px; }
+.empty p  { font-size: 12px; }
+
+.pagination {
+  display: flex; justify-content: center; gap: 6px;
+  margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);
+}
+.page-btn {
+  padding: 5px 12px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 5px;
+  color: var(--dim); font-family: var(--mono); font-size: 12px;
+  cursor: pointer; text-decoration: none; transition: all .15s;
+}
+.page-btn:hover  { border-color: var(--accent); color: var(--accent); }
+.page-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+</style>
+{% endblock %}
+
+{% block main %}
+<div class="search-panel">
+  <form class="search-row1" method="get" action="/conversations" id="searchForm">
+    <div class="search-wrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="8"/>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      <input class="search-input" type="text" name="q"
+             placeholder="全文検索... (例: ATコマンド, Flask, GAS)"
+             value="{{ q }}" autocomplete="off" id="searchQ">
+    </div>
+    <input type="hidden" name="provider" id="hiddenProvider" value="{{ provider }}">
+    <input type="hidden" name="category" id="hiddenCategory" value="{{ category }}">
+    <div class="result-info">{{ total }} 件</div>
+  </form>
+
+  <div class="filter-row">
+    <span class="filter-label">Provider:</span>
+    <button type="button" class="chip {{ 'active' if provider=='all' or not provider }}"
+            onclick="setFilter('provider','all')">すべて</button>
+    <button type="button" class="chip chip-claude {{ 'active' if provider=='claude' }}"
+            onclick="setFilter('provider','claude')">Claude</button>
+    <button type="button" class="chip chip-chatgpt {{ 'active' if provider=='chatgpt' }}"
+            onclick="setFilter('provider','chatgpt')">ChatGPT</button>
+    <button type="button" class="chip chip-gemini {{ 'active' if provider=='gemini' }}"
+            onclick="setFilter('provider','gemini')">Gemini</button>
+
+    <span class="filter-label" style="margin-left:8px">カテゴリ:</span>
+    <button type="button" class="chip {{ 'active' if not category }}"
+            onclick="setFilter('category','')">すべて</button>
+    {% for cat in category_list %}
+    <button type="button"
+            class="chip {{ 'active' if category == cat.id }}"
+            onclick="setFilter('category','{{ cat.id }}')">{{ cat.label }}</button>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="content">
+  {% if convs %}
+  <div class="conv-grid">
+    {% for c in convs %}
+    <a class="conv-card" href="/conversation/{{ c.id }}">
+      <span class="conv-dot" style="background:var(--{{ c.provider }})"></span>
+      <span class="conv-title">{{ c.title or '(無題)' }}</span>
+      <div class="conv-meta">
+        <span class="cat-tag">{{ c.cat_label }}</span>
+        <span>{{ c.msg_count }}msg</span>
+        <span>{{ (c.updated_at or '')[:10] }}</span>
+        <span class="badge badge-{{ c.provider }}">{{ c.provider }}</span>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+
+  {% set total_pages = ((total - 1) // per_page + 1) if total > 0 else 1 %}
+  {% if total_pages > 1 %}
+  <div class="pagination">
+    {% if page > 1 %}
+    <a class="page-btn"
+       href="?q={{ q }}&provider={{ provider }}&category={{ category }}&page={{ page-1 }}">← 前</a>
+    {% endif %}
+    {% for p in range([1, page-2]|max, [total_pages+1, page+3]|min) %}
+    <a class="page-btn {{ 'active' if p==page else '' }}"
+       href="?q={{ q }}&provider={{ provider }}&category={{ category }}&page={{ p }}">{{ p }}</a>
+    {% endfor %}
+    {% if page < total_pages %}
+    <a class="page-btn"
+       href="?q={{ q }}&provider={{ provider }}&category={{ category }}&page={{ page+1 }}">次 →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% else %}
+  <div class="empty">
+    {% if q or category %}
+    <h2>条件に一致する会話がありません</h2>
+    <p>検索条件を変えるか、フィルタをリセットしてください</p>
+    {% else %}
+    <h2>会話がありません</h2>
+    <p>左の「今すぐ同期」を押すか、設定でCookieを登録してください</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setFilter(key, value) {
+  document.getElementById('hidden' + key.charAt(0).toUpperCase() + key.slice(1)).value = value;
+  document.getElementById('searchForm').submit();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,441 @@
+{% extends "base.html" %}
+{% block title %}設定 — LLM Archive{% endblock %}
+
+{% block extra_head %}
+<style>
+.settings-body { padding: 28px 32px; max-width: 720px; }
+
+.section {
+  margin-bottom: 32px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.section-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.section-title {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.section-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+
+.field label {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+  margin-bottom: 6px;
+  font-family: var(--mono);
+}
+.field input[type=text], .field input[type=password] {
+  width: 100%;
+  padding: 9px 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  outline: none;
+  transition: border-color .2s;
+}
+.field input:focus { border-color: var(--accent); }
+.field .hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.field .hint code {
+  font-family: var(--mono);
+  background: rgba(255,255,255,.06);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.row-btns { display: flex; gap: 8px; align-items: center; }
+.btn-verify {
+  padding: 8px 16px;
+  background: transparent;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all .2s;
+  white-space: nowrap;
+}
+.btn-verify:hover { border-color: var(--accent); color: var(--accent); }
+.verify-result {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.ok  { color: var(--chatgpt); }
+.err { color: var(--danger); }
+
+.btn-save {
+  padding: 10px 28px;
+  background: var(--accent);
+  border: none;
+  border-radius: 7px;
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 13px;
+  cursor: pointer;
+  transition: opacity .2s;
+  font-weight: 600;
+}
+.btn-save:hover { opacity: .85; }
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.toggle {
+  position: relative;
+  width: 40px; height: 22px;
+}
+.toggle input { opacity: 0; width:0; height:0; }
+.toggle-slider {
+  position: absolute; inset: 0;
+  background: var(--muted);
+  border-radius: 22px;
+  cursor: pointer;
+  transition: .2s;
+}
+.toggle-slider:before {
+  content: "";
+  position: absolute;
+  width: 16px; height: 16px;
+  left: 3px; top: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: .2s;
+}
+.toggle input:checked + .toggle-slider { background: var(--accent); }
+.toggle input:checked + .toggle-slider:before { transform: translateX(18px); }
+
+.step-list {
+  counter-reset: step;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.step-list li {
+  counter-increment: step;
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--dim);
+  line-height: 1.6;
+}
+.step-list li::before {
+  content: counter(step);
+  min-width: 22px; height: 22px;
+  background: rgba(139,111,255,.15);
+  color: var(--accent);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+</style>
+{% endblock %}
+
+{% block main %}
+<div class="topbar">
+  <span style="font-family:var(--mono);font-size:13px;color:var(--dim)">設定</span>
+</div>
+
+<div class="content">
+<div class="settings-body">
+<form method="post" action="/settings">
+
+
+  <!-- Claude エクスポートZIP -->
+  <div class="section">
+    <div class="section-header">
+      <span class="dot dot-claude"></span>
+      <span class="section-title">Claude エクスポートZIP インポート</span>
+    </div>
+    <div class="section-body">
+      <div style="background:rgba(217,123,79,.05);border-radius:8px;padding:14px;">
+        <ol class="step-list">
+          <li>claude.ai → Settings → <strong>Privacy &amp; Data → Export Data</strong></li>
+          <li>メールで届いたZIPをダウンロード</li>
+          <li>下のボタンからZIPをそのままアップロード</li>
+        </ol>
+      </div>
+      <div class="field">
+        <label>ZIPファイル選択</label>
+        <input type="file" id="claudeZipFile" accept=".zip"
+               style="color:var(--text);font-family:var(--mono);font-size:12px;">
+      </div>
+      <div class="row-btns">
+        <button type="button" class="btn-verify" onclick="importClaudeZip()">インポート実行</button>
+        <span class="verify-result" id="claude-zip-result"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Claude -->
+  <div class="section">
+    <div class="section-header">
+      <span class="dot dot-claude"></span>
+      <span class="section-title">Claude (claude.ai)</span>
+    </div>
+    <div class="section-body">
+      <div style="background:rgba(139,111,255,.05);border-radius:8px;padding:14px;">
+        <p style="font-size:12px;color:var(--dim);margin-bottom:8px;">Cookieの取得手順:</p>
+        <ol class="step-list">
+          <li>ブラウザで <code>claude.ai</code> にログインする</li>
+          <li>F12 → Application → Cookies → <code>https://claude.ai</code></li>
+          <li>全Cookieを <code>name=value; name2=value2</code> 形式でコピー<br>
+              または DevTools Network タブで任意のリクエストの Cookie ヘッダをコピー</li>
+        </ol>
+      </div>
+
+      <div class="field">
+        <label>Cookie ヘッダ値</label>
+        <input type="password" name="claude_cookie" id="claudeCookie"
+               value="{{ cfg.claude_cookie }}"
+               placeholder="sessionKey=sk-ant-sid01-...; ..." autocomplete="off">
+        <p class="hint">入力内容はローカルのSQLiteにのみ保存されます。外部送信はしません。</p>
+      </div>
+
+      <div class="field">
+        <label>Organization ID（空白で自動検出）</label>
+        <input type="text" name="claude_org_id" id="claudeOrgId"
+               value="{{ cfg.claude_org_id }}"
+               placeholder="自動検出（空白推奨）">
+      </div>
+
+      <div class="row-btns">
+        <button type="button" class="btn-verify" onclick="verify('claude')">接続確認</button>
+        <span class="verify-result" id="claude-result"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ChatGPT -->
+  <div class="section">
+    <div class="section-header">
+      <span class="dot dot-chatgpt"></span>
+      <span class="section-title">ChatGPT (chatgpt.com)</span>
+    </div>
+    <div class="section-body">
+      <div style="background:rgba(25,195,125,.05);border-radius:8px;padding:14px;">
+        <ol class="step-list">
+          <li>ブラウザで <code>chatgpt.com</code> にログインする</li>
+          <li>F12 → Network → 任意のリクエスト → Request Headers → <code>Cookie</code> をコピー</li>
+        </ol>
+      </div>
+
+      <div class="field">
+        <label>Cookie ヘッダ値</label>
+        <input type="password" name="chatgpt_cookie" id="chatgptCookie"
+               value="{{ cfg.chatgpt_cookie }}"
+               placeholder="__Secure-next-auth.session-token=..." autocomplete="off">
+      </div>
+
+      <div class="row-btns">
+        <button type="button" class="btn-verify" onclick="verify('chatgpt')">接続確認</button>
+        <span class="verify-result" id="chatgpt-result"></span>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Gemini Takeout ZIP -->
+  <div class="section">
+    <div class="section-header">
+      <span class="dot dot-gemini"></span>
+      <span class="section-title">Gemini Takeout ZIPインポート（推奨）</span>
+    </div>
+    <div class="section-body">
+      <div style="background:rgba(79,156,249,.05);border-radius:8px;padding:14px;">
+        <ol class="step-list">
+          <li><a href="https://takeout.google.com" target="_blank" style="color:var(--gemini)">takeout.google.com</a> → 「選択をすべて解除」</li>
+          <li>「<strong>マイ アクティビティ</strong>」にチェック → 右の「▼」→ 「アクティビティ データを選択」</li>
+          <li>「Gemini アプリ」のみチェックしてOK</li>
+          <li>エクスポートを作成 → ZIPをダウンロード</li>
+          <li>下のボタンからZIPをそのままアップロード</li>
+        </ol>
+      </div>
+      <div class="field">
+        <label>ZIPファイル選択</label>
+        <input type="file" id="geminiZipFile" accept=".zip"
+               style="color:var(--text);font-family:var(--mono);font-size:12px;">
+      </div>
+      <div class="row-btns">
+        <button type="button" class="btn-verify" onclick="importGeminiZip()">インポート実行</button>
+        <span class="verify-result" id="gemini-zip-result"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini -->
+  <div class="section">
+    <div class="section-header">
+      <span class="dot dot-gemini"></span>
+      <span class="section-title">Gemini（JSONフォルダ監視）</span>
+    </div>
+    <div class="section-body">
+      <div style="background:rgba(79,156,249,.05);border-radius:8px;padding:14px;">
+        <ol class="step-list">
+          <li>Chrome拡張 <code>AI Chat Exporter</code> をインストール</li>
+          <li>gemini.google.com で会話を開き「Export → JSON」</li>
+          <li>エクスポート先フォルダを下に指定する</li>
+          <li>同期実行時にそのフォルダの全JSONを自動取込</li>
+        </ol>
+      </div>
+
+      <div class="field">
+        <label>JSONエクスポートフォルダ（絶対パス）</label>
+        <input type="text" name="gemini_import_dir" id="geminiDir"
+               value="{{ cfg.gemini_import_dir }}"
+               placeholder="C:\Users\yourname\Downloads\gemini_export">
+        <p class="hint">フォルダ内の <code>*.json</code> を起動時・同期時に取り込みます。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 同期設定 -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">同期設定</span>
+    </div>
+    <div class="section-body">
+      <div class="toggle-row">
+        <label class="toggle">
+          <input type="checkbox" name="sync_on_startup" value="1"
+                 {% if cfg.sync_on_startup == '1' %}checked{% endif %}>
+          <span class="toggle-slider"></span>
+        </label>
+        <span style="font-size:13px">起動時に自動同期する</span>
+      </div>
+      <p style="font-size:11px;color:var(--muted)">
+        有効にすると <code>python app.py</code> 起動直後に差分同期を実行します。
+      </p>
+    </div>
+  </div>
+
+  <button type="submit" class="btn-save">保存</button>
+</form>
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function verify(provider) {
+  const resultEl = document.getElementById(provider + '-result');
+  resultEl.textContent = '確認中...';
+  resultEl.className = 'verify-result';
+
+  const payload = {};
+  if (provider === 'claude') {
+    payload.cookie  = document.getElementById('claudeCookie').value;
+    payload.org_id  = document.getElementById('claudeOrgId').value;
+  } else {
+    payload.cookie = document.getElementById('chatgptCookie').value;
+  }
+
+  try {
+    const r = await fetch(`/api/verify/${provider}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const d = await r.json();
+    if (d.ok) {
+      resultEl.textContent = '✓ 接続OK';
+      resultEl.className = 'verify-result ok';
+      // Claudeはorg_idを自動設定
+      if (provider === 'claude' && d.org_id) {
+        document.getElementById('claudeOrgId').value = d.org_id;
+      }
+    } else {
+      resultEl.textContent = '✗ ' + (d.msg || 'エラー');
+      resultEl.className = 'verify-result err';
+    }
+  } catch(e) {
+    resultEl.textContent = '✗ ' + e.message;
+    resultEl.className = 'verify-result err';
+  }
+}
+
+async function importClaudeZip() {
+  const fileEl = document.getElementById('claudeZipFile');
+  const resultEl = document.getElementById('claude-zip-result');
+  if (!fileEl.files[0]) {
+    resultEl.textContent = 'ファイルを選択してください';
+    resultEl.className = 'verify-result err';
+    return;
+  }
+  resultEl.textContent = 'アップロード中...';
+  resultEl.className = 'verify-result';
+
+  const form = new FormData();
+  form.append('file', fileEl.files[0]);
+  try {
+    const r = await fetch('/api/import/claude-zip', {method:'POST', body: form});
+    const d = await r.json();
+    if (d.ok) {
+      resultEl.textContent = '✓ ' + d.msg;
+      resultEl.className = 'verify-result ok';
+    } else {
+      resultEl.textContent = '✗ ' + d.msg;
+      resultEl.className = 'verify-result err';
+    }
+  } catch(e) {
+    resultEl.textContent = '✗ ' + e.message;
+    resultEl.className = 'verify-result err';
+  }
+}
+
+async function importGeminiZip() {
+  const fileEl = document.getElementById('geminiZipFile');
+  const resultEl = document.getElementById('gemini-zip-result');
+  if (!fileEl.files[0]) {
+    resultEl.textContent = 'ファイルを選択してください';
+    resultEl.className = 'verify-result err';
+    return;
+  }
+  resultEl.textContent = 'アップロード中...';
+  resultEl.className = 'verify-result';
+  const form = new FormData();
+  form.append('file', fileEl.files[0]);
+  try {
+    const r = await fetch('/api/import/gemini-zip', {method:'POST', body: form});
+    const d = await r.json();
+    if (d.ok) {
+      resultEl.textContent = '✓ ' + d.msg;
+      resultEl.className = 'verify-result ok';
+    } else {
+      resultEl.textContent = '✗ ' + d.msg;
+      resultEl.className = 'verify-result err';
+    }
+  } catch(e) {
+    resultEl.textContent = '✗ ' + e.message;
+    resultEl.className = 'verify-result err';
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,274 @@
+{% extends "base.html" %}
+{% block title %}分析 — LLM Archive{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+.analytics-body { padding: 20px 24px; overflow-y: auto; }
+
+/* ── サマリカード ─────────────────────────── */
+.summary-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+.stat-card .val {
+  font-family: var(--mono); font-size: 28px; font-weight: 600;
+  color: var(--text); line-height: 1.1;
+}
+.stat-card .label {
+  font-size: 11px; color: var(--dim); margin-top: 4px; font-family: var(--mono);
+}
+.stat-card .sub {
+  font-family: var(--mono); font-size: 12px; margin-top: 6px;
+}
+.c-claude  { color: var(--claude); }
+.c-chatgpt { color: var(--chatgpt); }
+.c-gemini  { color: var(--gemini); }
+
+/* ── グリッドレイアウト ──────────────────── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+@media (max-width: 900px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.panel-header {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.panel-title {
+  font-family: var(--mono); font-size: 11px;
+  font-weight: 600; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--dim);
+}
+.panel-sub { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.panel-body { padding: 16px 18px; }
+
+/* ── トレンドチャート ───────────────────── */
+.chart-wrap { position: relative; height: 180px; }
+
+/* ── カテゴリ分布 ────────────────────────── */
+.cat-list { display: flex; flex-direction: column; gap: 8px; }
+.cat-row { display: flex; align-items: center; gap: 10px; }
+.cat-name { font-size: 12px; color: var(--text); min-width: 100px; flex-shrink: 0; }
+.cat-bar-wrap { flex: 1; background: rgba(255,255,255,.05); border-radius: 3px; height: 6px; overflow: hidden; }
+.cat-bar { height: 100%; border-radius: 3px; background: var(--accent); transition: width .6s ease; }
+.cat-count { font-family: var(--mono); font-size: 11px; color: var(--dim); width: 28px; text-align: right; flex-shrink: 0; }
+
+/* ── キーワードタグクラウド ─────────────── */
+.kw-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+.kw-tag {
+  padding: 4px 10px; border-radius: 20px;
+  font-family: var(--mono); cursor: pointer;
+  border: 1px solid; transition: all .15s;
+  text-decoration: none; display: inline-block;
+}
+.kw-tag:hover { opacity: .8; transform: translateY(-1px); }
+
+/* ── 最新アクティビティ ──────────────────── */
+.activity-list { display: flex; flex-direction: column; gap: 6px; }
+.activity-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; border-radius: 7px;
+  background: rgba(255,255,255,.02); border: 1px solid var(--border);
+  text-decoration: none; color: inherit; transition: all .15s;
+}
+.activity-row:hover { background: rgba(255,255,255,.05); border-color: var(--muted); }
+.act-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.act-title { flex: 1; font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-meta { font-family: var(--mono); font-size: 10px; color: var(--dim); flex-shrink: 0; }
+.act-cat { font-size: 10px; background: rgba(255,255,255,.06); padding: 1px 6px; border-radius: 3px; color: var(--muted); flex-shrink: 0; }
+</style>
+{% endblock %}
+
+{% block main %}
+<div class="topbar">
+  <span style="font-family:var(--mono);font-size:13px;color:var(--dim)">分析ダッシュボード</span>
+  <span style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-left:auto">
+    直近14日間のキーワード / 全期間のトレンド
+  </span>
+</div>
+
+<div class="content analytics-body">
+
+  <!-- サマリ -->
+  <div class="summary-row">
+    <div class="stat-card">
+      <div class="val">{{ stats.total_conversations }}</div>
+      <div class="label">総会話数</div>
+      <div class="sub">
+        <span class="c-claude">{{ stats.by_provider.get('claude',0) }} Claude</span>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="val">{{ stats.total_messages }}</div>
+      <div class="label">総メッセージ数</div>
+      <div class="sub">
+        <span class="c-chatgpt">{{ stats.by_provider.get('chatgpt',0) }} ChatGPT</span>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="val">{{ stats.category_dist|length }}</div>
+      <div class="label">カテゴリ数</div>
+      <div class="sub">
+        <span class="c-gemini">{{ stats.by_provider.get('gemini',0) }} Gemini</span>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="val">{{ stats.trending_keywords|length }}</div>
+      <div class="label">トレンドKW</div>
+      <div class="sub" style="color:var(--accent)">直近14日間</div>
+    </div>
+  </div>
+
+  <!-- トレンド + カテゴリ分布 -->
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">週次トレンド</span>
+        <span class="panel-sub">過去8週間の会話数</span>
+      </div>
+      <div class="panel-body">
+        <div class="chart-wrap">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">カテゴリ分布</span>
+        <span class="panel-sub">キーワードルールによる自動分類</span>
+      </div>
+      <div class="panel-body">
+        <div class="cat-list" id="catList">
+          {% set max_count = stats.category_dist[0].count if stats.category_dist else 1 %}
+          {% for cat in stats.category_dist %}
+          <div class="cat-row">
+            <span class="cat-name">{{ cat.label }}</span>
+            <div class="cat-bar-wrap">
+              <div class="cat-bar"
+                   style="width: {{ (cat.count / max_count * 100)|int }}%;
+                          background: hsl({{ loop.index0 * 37 + 220 }},60%,55%)">
+              </div>
+            </div>
+            <span class="cat-count">{{ cat.count }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- キーワードクラウド + 最新アクティビティ -->
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">トレンドキーワード</span>
+        <span class="panel-sub">直近14日間 / TF-IDF スコア</span>
+      </div>
+      <div class="panel-body">
+        <div class="kw-cloud">
+          {% for kw in stats.trending_keywords %}
+          {% set hue = loop.index0 * 19 + 200 %}
+          {% set size = 10 + (kw.score / 100 * 6)|int %}
+          <a class="kw-tag"
+             href="/conversations?q={{ kw.keyword }}"
+             style="font-size: {{ size }}px;
+                    color: hsl({{ hue }},70%,65%);
+                    border-color: hsl({{ hue }},40%,30%);
+                    background: hsla({{ hue }},40%,20%,.4);"
+             title="{{ kw.count }}回 / スコア{{ kw.score }}">
+            {{ kw.keyword }}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">最新アクティビティ</span>
+        <span class="panel-sub">直近更新された会話</span>
+      </div>
+      <div class="panel-body">
+        <div class="activity-list">
+          {% for r in stats.recent_activity %}
+          <a class="activity-row" href="/conversation/{{ r.id }}">
+            <span class="act-dot" style="background:var(--{{ r.provider }})"></span>
+            <span class="act-title">{{ r.title }}</span>
+            <span class="act-cat">{{ r.category }}</span>
+            <span class="act-meta">{{ r.updated_at[:10] }}</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const trendData = {{ stats.weekly_trend | tojson }};
+
+const ctx = document.getElementById('trendChart').getContext('2d');
+new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: trendData.labels,
+    datasets: [
+      {
+        label: 'Claude',
+        data: trendData.datasets.claude,
+        borderColor: 'rgb(217,123,79)',
+        backgroundColor: 'rgba(217,123,79,.12)',
+        fill: true, tension: .4, pointRadius: 3,
+      },
+      {
+        label: 'ChatGPT',
+        data: trendData.datasets.chatgpt,
+        borderColor: 'rgb(25,195,125)',
+        backgroundColor: 'rgba(25,195,125,.12)',
+        fill: true, tension: .4, pointRadius: 3,
+      },
+      {
+        label: 'Gemini',
+        data: trendData.datasets.gemini,
+        borderColor: 'rgb(79,156,249)',
+        backgroundColor: 'rgba(79,156,249,.12)',
+        fill: true, tension: .4, pointRadius: 3,
+      },
+    ],
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { labels: { color: '#6b7280', font: { family: 'JetBrains Mono', size: 11 } } },
+    },
+    scales: {
+      x: { grid: { color: '#252830' }, ticks: { color: '#6b7280', font: { family: 'JetBrains Mono', size: 10 } } },
+      y: { grid: { color: '#252830' }, ticks: { color: '#6b7280', font: { family: 'JetBrains Mono', size: 10 }, stepSize: 1 }, min: 0 },
+    },
+    interaction: { mode: 'index', intersect: false },
+  },
+});
+</script>
+{% endblock %}

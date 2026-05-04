@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}{{ conv.title or '(無題)' }} — LLM Archive{% endblock %}
+
+{% block extra_head %}
+<style>
+.reader-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.reader-header {
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.reader-header a {
+  color: var(--dim);
+  text-decoration: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  display: flex; align-items: center; gap: 4px;
+}
+.reader-header a:hover { color: var(--text); }
+.reader-title {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reader-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 32px;
+  max-width: 860px;
+  margin: 0 auto;
+  width: 100%;
+}
+.reader-content::-webkit-scrollbar { width: 6px; }
+.reader-content::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 3px; }
+
+.msg-block {
+  margin-bottom: 28px;
+  animation: fadeIn .2s ease;
+}
+@keyframes fadeIn { from { opacity:0; transform: translateY(4px); } to { opacity:1; transform:none; } }
+
+.msg-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.msg-role {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.msg-role.user      { color: var(--accent); }
+.msg-role.assistant { color: var(--claude); }
+.msg-time {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+}
+.msg-model {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  padding: 1px 6px;
+  background: rgba(255,255,255,.04);
+  border-radius: 4px;
+}
+
+.msg-content {
+  color: var(--text);
+  line-height: 1.75;
+  font-size: 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* コードブロック */
+.msg-content code {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  background: rgba(255,255,255,.06);
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #e0c080;
+}
+.msg-content pre {
+  background: #111318;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+.msg-content pre code {
+  background: none;
+  padding: 0;
+  color: #c8cdd8;
+}
+
+.divider {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 0 0 28px;
+}
+
+.no-msgs {
+  text-align: center;
+  padding: 40px;
+  color: var(--dim);
+  font-family: var(--mono);
+}
+</style>
+{% endblock %}
+
+{% block main %}
+<div class="reader-wrap">
+  <div class="reader-header">
+    <a href="/conversations?provider={{ conv.provider }}">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <polyline points="15 18 9 12 15 6"/>
+      </svg>
+      戻る
+    </a>
+    <span class="badge badge-{{ conv.provider }}">{{ conv.provider }}</span>
+    <span class="reader-title">{{ conv.title or '(無題)' }}</span>
+    <span style="font-size:11px;color:var(--dim);font-family:var(--mono);flex-shrink:0">
+      {{ (conv.updated_at or '')[:10] }}
+    </span>
+  </div>
+
+  <div class="reader-content">
+    {% if msgs %}
+    {% for m in msgs %}
+    <div class="msg-block">
+      <div class="msg-header">
+        <span class="msg-role {{ m.role }}">
+          {% if m.role == 'user' %}You{% else %}AI{% endif %}
+        </span>
+        {% if m.created_at %}
+        <span class="msg-time">{{ (m.created_at or '')[:16].replace('T',' ') }}</span>
+        {% endif %}
+        {% if m.model %}
+        <span class="msg-model">{{ m.model }}</span>
+        {% endif %}
+      </div>
+      <div class="msg-content" id="msg-{{ loop.index }}">{{ m.content }}</div>
+    </div>
+    {% if not loop.last %}<hr class="divider">{% endif %}
+    {% endfor %}
+    {% else %}
+    <div class="no-msgs">メッセージがありません</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// コードブロックの簡易ハイライト（バッククォート→<code>変換）
+document.querySelectorAll('.msg-content').forEach(el => {
+  let html = el.textContent;
+
+  // fenced code block
+  html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    return `<pre><code class="lang-${lang}">${escHtml(code.trim())}</code></pre>`;
+  });
+
+  // inline code
+  html = html.replace(/`([^`\n]+)`/g, (_, c) => `<code>${escHtml(c)}</code>`);
+
+  // 残りはプレーンテキストとして改行保持
+  if (html !== el.textContent) {
+    el.innerHTML = html;
+  }
+});
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+{% endblock %}
